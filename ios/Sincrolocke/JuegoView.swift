@@ -35,9 +35,10 @@ final class JuegoController: ObservableObject {
     private let haptics = UIImpactFeedbackGenerator(style: .light)
 
     func arrancar(sesion: SesionActiva) {
-        var err: NSError?
-        guard core.iniciarConROM(sesion.romURL.path, rutaSav: sesion.savURL.path, error: &err) else {
-            errorInicio = err?.localizedDescription ?? "No se pudo iniciar el emulador."
+        do {
+            try core.iniciarConROM(sesion.romURL.path, rutaSav: sesion.savURL.path)
+        } catch {
+            errorInicio = error.localizedDescription
             return
         }
         let v = SesionVigilante(srv: sesion.srv, lockeId: sesion.locke.id, core: core, rutaROM: sesion.romURL) { [weak self] txt, color in
