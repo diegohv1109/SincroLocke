@@ -1,0 +1,5 @@
+.build-melonds/
+.derived/
+Vendor/
+*.xcodeproj/
+SincrolockeNucleo/.build/

@@ -1,0 +1,43 @@
+name: Sincrolocke
+options:
+  bundleIdPrefix: com.sincrolocke
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  SincrolockeNucleo:
+    path: SincrolockeNucleo
+targets:
+  Sincrolocke:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sincrolocke
+    dependencies:
+      - package: SincrolockeNucleo
+      - sdk: libz.tbd
+      - sdk: libc++.tbd
+      - sdk: AVFoundation.framework
+      - sdk: GameController.framework
+      - sdk: Security.framework
+      - sdk: QuartzCore.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sincrolocke.ios
+        INFOPLIST_FILE: Sincrolocke/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Sincrolocke/Sincrolocke-Bridging-Header.h
+        SWIFT_VERSION: "5.9"
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO
+        CODE_SIGNING_ALLOWED: NO
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/Vendor/melonDS/include"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/Vendor/melonDS/lib"
+        OTHER_LDFLAGS:
+          - "-lcore"
+          - "-lteakra"
+          - "-ObjC"
+        ENABLE_BITCODE: NO

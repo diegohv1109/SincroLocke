@@ -21,6 +21,13 @@ jobs:
       - run: "python -m pip install --require-hashes --only-binary :all: -r requisitos.txt"
       - run: "python -m pip install --require-hashes --only-binary :all: -r requisitos-pruebas.txt"
       - run: python -m pytest -q
+  pruebas-ios:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: swift test --package-path ios/SincrolockeNucleo
   exe:
     needs: pruebas
     runs-on: windows-latest
@@ -34,9 +41,26 @@ jobs:
       - run: python -m PyInstaller --onefile --windowed --noupx --icon cliente/icono.ico --add-data cliente/icono.ico:cliente --name Sincrolocke sincrolocke.pyw
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: exe, path: dist/Sincrolocke.exe}
+  ipa:
+    needs: [pruebas, pruebas-ios]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: brew install cmake ninja xcodegen
+      - run: bash ios/scripts/build_melonds_ios.sh
+      - run: cd ios && xcodegen generate
+      - run: |
+          xcodebuild -project ios/Sincrolocke.xcodeproj -scheme Sincrolocke -configuration Release -sdk iphoneos -derivedDataPath ios/.derived CODE_SIGNING_ALLOWED=NO build
+          mkdir -p dist/Payload
+          cp -R ios/.derived/Build/Products/Release-iphoneos/Sincrolocke.app dist/Payload/
+          cd dist && zip -r Sincrolocke.ipa Payload
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: ipa, path: dist/Sincrolocke.ipa}
   publicar:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: exe
+    needs: [exe, ipa]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,9 +68,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {name: exe}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: ipa}
       - run: |
-          sha256sum Sincrolocke.exe | tee SHA256SUMS.txt
-          gh release create "$TAG" Sincrolocke.exe SHA256SUMS.txt --repo "$REPO" --title "$TAG" --notes "SHA-256: $(cut -d' ' -f1 SHA256SUMS.txt)"
+          sha256sum Sincrolocke.exe Sincrolocke.ipa | tee SHA256SUMS.txt
+          gh release create "$TAG" Sincrolocke.exe Sincrolocke.ipa SHA256SUMS.txt --repo "$REPO" --title "$TAG" --notes "SHA-256 en SHA256SUMS.txt"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
