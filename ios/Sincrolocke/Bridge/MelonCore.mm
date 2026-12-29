@@ -212,61 +212,63 @@ static CGImageRef CreateCGImageFromBGRA(const uint32_t* pixels)
 
     [self configurarAudio];
 
-    _emuThread = std::thread([this]() {
+    MelonCore* selfPtr = self;
+    _emuThread = std::thread([selfPtr]() {
         using clock = std::chrono::steady_clock;
         constexpr auto kFrameDuration = std::chrono::microseconds(16715); // ~59.826 Hz
         auto nextFrame = clock::now();
         int16_t audioBuf[4096];
 
-        while (_running.load()) {
-            if (_paused.load()) {
+        while (selfPtr->_running.load()) {
+            if (selfPtr->_paused.load()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
                 nextFrame = clock::now();
                 continue;
             }
 
             {
-                std::lock_guard<std::mutex> lk(_ndsMutex);
-                if (!_nds || !_nds->IsRunning()) break;
+                std::lock_guard<std::mutex> lk(selfPtr->_ndsMutex);
+                if (!selfPtr->_nds || !selfPtr->_nds->IsRunning()) break;
 
-                _nds->SetKeyMask(_keyMask.load());
-                if (_touchActive.load()) {
-                    _nds->TouchScreen(_touchX.load(), _touchY.load());
+                selfPtr->_nds->SetKeyMask(selfPtr->_keyMask.load());
+                if (selfPtr->_touchActive.load()) {
+                    selfPtr->_nds->TouchScreen(selfPtr->_touchX.load(), selfPtr->_touchY.load());
                 } else {
-                    _nds->ReleaseScreen();
+                    selfPtr->_nds->ReleaseScreen();
                 }
 
-                _nds->RunFrame();
+                selfPtr->_nds->RunFrame();
 
-                void* topPtr = nullptr;
-                void* botPtr = nullptr;
-                if (_nds->GPU.GetFramebuffers(&topPtr, &botPtr)) {
-                    std::lock_guard<std::mutex> vlk(_videoMutex);
-                    if (topPtr) std::memcpy(_topFB.data(), topPtr, kScreenPixels * sizeof(uint32_t));
-                    if (botPtr) std::memcpy(_bottomFB.data(), botPtr, kScreenPixels * sizeof(uint32_t));
+                int fb = selfPtr->_nds->GPU.FrontBuffer;
+                const uint32_t* topPtr = selfPtr->_nds->GPU.Framebuffer[fb][0].get();
+                const uint32_t* botPtr = selfPtr->_nds->GPU.Framebuffer[fb][1].get();
+                if (topPtr || botPtr) {
+                    std::lock_guard<std::mutex> vlk(selfPtr->_videoMutex);
+                    if (topPtr) std::memcpy(selfPtr->_topFB.data(), topPtr, kScreenPixels * sizeof(uint32_t));
+                    if (botPtr) std::memcpy(selfPtr->_bottomFB.data(), botPtr, kScreenPixels * sizeof(uint32_t));
                 }
 
-                int availSamples = _nds->SPU.GetOutputSize();
+                int availSamples = selfPtr->_nds->SPU.GetOutputSize();
                 if (availSamples > 0) {
                     int want = std::min(availSamples, 2048);
-                    int got = _nds->SPU.ReadOutput(audioBuf, want);
+                    int got = selfPtr->_nds->SPU.ReadOutput(audioBuf, want);
                     if (got > 0) {
-                        std::lock_guard<std::mutex> alk(_audioMutex);
+                        std::lock_guard<std::mutex> alk(selfPtr->_audioMutex);
                         size_t count = static_cast<size_t>(got) * 2;
                         for (size_t i = 0; i < count; ++i) {
-                            if (_audioCount == _audioRing.size()) {
-                                _audioRead = (_audioRead + 1) % _audioRing.size();
-                                --_audioCount;
+                            if (selfPtr->_audioCount == selfPtr->_audioRing.size()) {
+                                selfPtr->_audioRead = (selfPtr->_audioRead + 1) % selfPtr->_audioRing.size();
+                                --selfPtr->_audioCount;
                             }
-                            _audioRing[_audioWrite] = audioBuf[i];
-                            _audioWrite = (_audioWrite + 1) % _audioRing.size();
-                            ++_audioCount;
+                            selfPtr->_audioRing[selfPtr->_audioWrite] = audioBuf[i];
+                            selfPtr->_audioWrite = (selfPtr->_audioWrite + 1) % selfPtr->_audioRing.size();
+                            ++selfPtr->_audioCount;
                         }
                     }
                 }
             }
 
-            _frames.fetch_add(1);
+            selfPtr->_frames.fetch_add(1);
             nextFrame += kFrameDuration;
             auto now = clock::now();
             if (nextFrame > now) {
@@ -275,7 +277,7 @@ static CGImageRef CreateCGImageFromBGRA(const uint32_t* pixels)
                 nextFrame = now;
             }
         }
-        _running = false;
+        selfPtr->_running = false;
     });
 
     return YES;
