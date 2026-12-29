@@ -49,7 +49,7 @@ final class SincrolockeNucleoTests: XCTestCase {
     }
 
     func testDescifrar() {
-        for pid in stride(from: UInt32(0), to: UInt32(1 << 18), by: UInt32(1 << 13)) {
+        for pid in stride(from: UInt32(0), to: UInt32(1 << 18), by: 1 << 13) {
             guard case .ok(let m) = Lector.pokemon(fabricar(pid: pid)) else {
                 return XCTFail("No se pudo descifrar pid \(pid)")
             }
